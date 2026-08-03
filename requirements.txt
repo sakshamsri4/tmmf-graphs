@@ -1,0 +1,15 @@
+jugaad-trader
+bselib
+requests
+python-dotenv
+anthropic
+langgraph
+langgraph-checkpoint-sqlite
+pydantic
+rich
+typer[all]
+pytest
+pytest-mock
+pytest-cov
+pypdf
+ddgs

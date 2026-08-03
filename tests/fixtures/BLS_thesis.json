@@ -1,0 +1,11 @@
+{
+  "one_line": "BLS International will compound at 18–22% over five years because exclusive government visa outsourcing contracts are structurally difficult to displace mid-tenure, global travel volumes are in secular growth, and the asset-light model converts nearly all incremental revenue into free cash flow.",
+  "kill_conditions": [
+    "BLS loses any Top 3 government contract on renewal, causing a single-event volume loss exceeding 20% of consolidated processing revenue",
+    "Consolidated ROCE falls below 20% for two consecutive fiscal years, signalling that E-Services drag or contract margin compression is eroding the core moat",
+    "A major EU digital visa initiative is formally announced that covers more than 40% of BLS's Schengen application volume, rendering physical centers structurally redundant for those categories",
+    "Promoter pledging emerges or crosses 10% of promoter holding in any regulatory disclosure"
+  ],
+  "falsifiable": true,
+  "holding_period": "5 years with mandatory review 30 days after Q2 FY26 results, specifically timed to capture Spain contract renewal clarity"
+}

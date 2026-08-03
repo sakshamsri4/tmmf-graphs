@@ -1,0 +1,42 @@
+{
+  "holdings": [
+    {
+      "tradingsymbol": "DIXON",
+      "exchange": "NSE",
+      "quantity": 10,
+      "average_price": 12500.0,
+      "last_price": 13200.0
+    },
+    {
+      "tradingsymbol": "PERSISTENT",
+      "exchange": "NSE",
+      "quantity": 5,
+      "average_price": 4000.0,
+      "last_price": 4500.0
+    },
+    {
+      "tradingsymbol": "UNKNOWN",
+      "exchange": "NSE",
+      "quantity": 2,
+      "average_price": 100.0,
+      "last_price": 90.0
+    }
+  ],
+  "mf_holdings": [
+    {
+      "fund": "Mirae Asset Large Cap",
+      "quantity": 500.123,
+      "average_price": 85.0,
+      "last_price": 95.4
+    }
+  ],
+  "margins": {
+    "equity": {
+      "available": {
+        "cash": 50000.0,
+        "collateral": 10000.0
+      }
+    },
+    "commodity": {}
+  }
+}

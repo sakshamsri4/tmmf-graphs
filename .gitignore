@@ -1,0 +1,31 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+__pycache__/
+*.pyc
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+
+# Regenerable fetch caches — produced by the fetch clients, not source of truth.
+annual-reports/
+bselib-cache/
+concalls/
+fundamentals-cache/
+screener-cache/
+portfolio-cache/
+
+# LangGraph run receipts (local-only)
+traces/
+
+# Regenerable ticker-identity cache (Kite instruments dump, ~9MB)
+vault/.cache/
+
+# Private to this machine — this repo is PUBLIC.
+# GOAL.md states the operator's personal savings rate and tax position.
+# CLAUDE.md names the private upstream repo and maps its internal structure.
+# Both are kept locally and must never be committed here.
+GOAL.md
+CLAUDE.md
