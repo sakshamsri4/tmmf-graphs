@@ -1,4 +1,4 @@
-"""Unit tests for src/tmmf/nodes/notion_writer.py
+"""Unit tests for src/tmmf/logic/notion_writer.py
 
 All Notion API calls are mocked — no live network traffic.
 """
@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 import requests
 
-from tmmf.nodes.notion_writer import (
+from tmmf.logic.notion_writer import (
     _build_properties,
     _conviction,
     _decision,
@@ -125,9 +125,9 @@ class TestBuildProperties:
 class TestWriteResearchCreate:
     def test_creates_page_when_not_found(self):
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None) as mock_search,
-            patch("tmmf.nodes.notion_writer.create_page", return_value="new-page-id") as mock_create,
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/xxx"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None) as mock_search,
+            patch("tmmf.logic.notion_writer.create_page", return_value="new-page-id") as mock_create,
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/xxx"),
         ):
             result = write_research(_state())
 
@@ -138,9 +138,9 @@ class TestWriteResearchCreate:
 
     def test_returns_page_url(self):
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", return_value="new-page-id"),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/xxx"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", return_value="new-page-id"),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/xxx"),
         ):
             result = write_research(_state())
 
@@ -154,9 +154,9 @@ class TestWriteResearchCreate:
             return "pid"
 
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", side_effect=fake_create),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/x"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", side_effect=fake_create),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/x"),
         ):
             write_research(_state())
 
@@ -172,9 +172,9 @@ class TestWriteResearchCreate:
             return "pid"
 
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", side_effect=fake_create),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/x"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", side_effect=fake_create),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/x"),
         ):
             write_research(_state())
 
@@ -187,11 +187,11 @@ class TestWriteResearchCreate:
 class TestWriteResearchUpdate:
     def test_updates_page_when_found(self):
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value="existing-page-id"),
-            patch("tmmf.nodes.notion_writer.update_page_properties") as mock_update,
-            patch("tmmf.nodes.notion_writer.get_page_content", return_value="## Munger Analysis\nold\n---\n## Research Log\n| Date | Score | Decision | CMP | Notes |\n|------|-------|----------|-----|-------|"),
-            patch("tmmf.nodes.notion_writer.replace_page_content") as mock_replace,
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/xxx"),
+            patch("tmmf.logic.notion_writer.search_page", return_value="existing-page-id"),
+            patch("tmmf.logic.notion_writer.update_page_properties") as mock_update,
+            patch("tmmf.logic.notion_writer.get_page_content", return_value="## Munger Analysis\nold\n---\n## Research Log\n| Date | Score | Decision | CMP | Notes |\n|------|-------|----------|-----|-------|"),
+            patch("tmmf.logic.notion_writer.replace_page_content") as mock_replace,
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/xxx"),
         ):
             result = write_research(_state())
 
@@ -211,11 +211,11 @@ class TestWriteResearchUpdate:
             "| 2026-03-01 | 6/10 | Watchlist | ₹N/A | Initial research |"
         )
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value="pid"),
-            patch("tmmf.nodes.notion_writer.update_page_properties"),
-            patch("tmmf.nodes.notion_writer.get_page_content", return_value=existing),
-            patch("tmmf.nodes.notion_writer.replace_page_content", side_effect=fake_replace),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/x"),
+            patch("tmmf.logic.notion_writer.search_page", return_value="pid"),
+            patch("tmmf.logic.notion_writer.update_page_properties"),
+            patch("tmmf.logic.notion_writer.get_page_content", return_value=existing),
+            patch("tmmf.logic.notion_writer.replace_page_content", side_effect=fake_replace),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/x"),
         ):
             write_research(_state())
 
@@ -230,11 +230,11 @@ class TestWriteResearchUpdate:
         """A Phase-1 FAIL (or any node with nothing to say) must not blank out
         an existing page's Munger Analysis + Research Log history."""
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value="existing-page-id"),
-            patch("tmmf.nodes.notion_writer.update_page_properties") as mock_update,
-            patch("tmmf.nodes.notion_writer.get_page_content") as mock_get_content,
-            patch("tmmf.nodes.notion_writer.replace_page_content") as mock_replace,
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/xxx"),
+            patch("tmmf.logic.notion_writer.search_page", return_value="existing-page-id"),
+            patch("tmmf.logic.notion_writer.update_page_properties") as mock_update,
+            patch("tmmf.logic.notion_writer.get_page_content") as mock_get_content,
+            patch("tmmf.logic.notion_writer.replace_page_content") as mock_replace,
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/xxx"),
         ):
             result = write_research(_state(synthesis_raw=""))
 
@@ -252,7 +252,7 @@ class TestWriteResearchErrors:
     def test_handles_notion_api_failure_on_search(self):
         from tmmf.tools.notion import NotionAPIError
 
-        with patch("tmmf.nodes.notion_writer.search_page", side_effect=NotionAPIError("503")):
+        with patch("tmmf.logic.notion_writer.search_page", side_effect=NotionAPIError("503")):
             result = write_research(_state())
 
         assert "notion_writer" in result["errors"][0]
@@ -262,8 +262,8 @@ class TestWriteResearchErrors:
         from tmmf.tools.notion import NotionAPIError
 
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", side_effect=NotionAPIError("timeout")),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", side_effect=NotionAPIError("timeout")),
         ):
             result = write_research(_state())
 
@@ -277,16 +277,16 @@ class TestWriteResearchErrors:
         from tmmf.tools.notion import NotionAPIError
 
         state = _state(errors=["prior error"])
-        with patch("tmmf.nodes.notion_writer.search_page", side_effect=NotionAPIError("err")):
+        with patch("tmmf.logic.notion_writer.search_page", side_effect=NotionAPIError("err")):
             result = write_research(state)
 
         assert result["errors"] == ["notion_writer: err"]
 
     def test_works_without_score_or_thesis(self):
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", return_value="pid"),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/x"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", return_value="pid"),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/x"),
         ):
             result = write_research(_state(munger_score=None, thesis=None))
 
@@ -315,7 +315,7 @@ class TestValuationProperties:
         return tmp_path
 
     def test_writes_roce_peg_cmp_and_fcf_yield(self, tmp_path):
-        from tmmf.nodes import notion_writer as w
+        from tmmf.logic import notion_writer as w
 
         props = w._build_valuation_properties("BSE", cache_dir=self._fundamentals(tmp_path))
 
@@ -327,7 +327,7 @@ class TestValuationProperties:
     def test_omits_peg_when_growth_is_unsustainable(self, tmp_path):
         """A 0.49 PEG on 124% growth must never reach the buy gate."""
         import json
-        from tmmf.nodes import notion_writer as w
+        from tmmf.logic import notion_writer as w
 
         d = self._fundamentals(tmp_path)
         blob = json.loads((d / "BSE.json").read_text())
@@ -341,6 +341,6 @@ class TestValuationProperties:
 
     def test_returns_empty_when_no_cache_file(self, tmp_path):
         """No fundamentals cached is not an error — just nothing to write."""
-        from tmmf.nodes import notion_writer as w
+        from tmmf.logic import notion_writer as w
 
         assert w._build_valuation_properties("NOSUCH", cache_dir=tmp_path) == {}

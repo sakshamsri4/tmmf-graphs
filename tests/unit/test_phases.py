@@ -3,7 +3,7 @@ from typing import Literal, Optional
 import pytest
 from pydantic import ValidationError
 
-from tmmf.nodes import phases
+from tmmf.logic import phases
 from tmmf.state import (
     ForensicAnswer, ForensicVerdict, FinancialVerdict, MoatVerdict,
     MungerScore, ValuationVerdict,
@@ -138,7 +138,7 @@ class TestGradePhaseOne:
     def test_parses_pass_verdict(self):
         payload = ('<json>{"verdict":"PASS","business_model":"Sells visa outsourcing to govts",'
                    '"reason":"Simple fee-per-application model"}</json>')
-        with patch("tmmf.nodes.phases.llm.complete", return_value=payload):
+        with patch("tmmf.logic.phases.llm.complete", return_value=payload):
             v = phases.grade_phase1("BLS", "BLS International", {"screener": "x" * 300})
         assert v.verdict == "PASS"
         assert "visa" in v.business_model
@@ -152,7 +152,7 @@ class TestGradePhaseOne:
 
         evidence = {"screener": "SCREENER_TEXT", "tijori": "TIJORI_TEXT",
                     "invert_web": "WEB_TEXT", "concall": "CONCALL_TEXT"}
-        with patch("tmmf.nodes.phases.llm.complete", side_effect=fake_complete):
+        with patch("tmmf.logic.phases.llm.complete", side_effect=fake_complete):
             phases.grade_phase1("BLS", "BLS International", evidence)
         assert "TIJORI_TEXT" in captured["prompt"]
         assert "WEB_TEXT" not in captured["prompt"]     # governance is Phase 4's job
@@ -162,7 +162,7 @@ class TestGraders:
     def test_moat_grader_parses_verdict(self):
         payload = ('<json>{"moat_type":"regulatory","pricing_power":true,"score":8,'
                    '"evidence":"Govt concession, ROCE median 22%"}</json>')
-        with patch("tmmf.nodes.phases.llm.complete", return_value=payload):
+        with patch("tmmf.logic.phases.llm.complete", return_value=payload):
             v = phases.grade_moat("BLS", "BLS International", {"screener": "s"})
         assert v.moat_type == "regulatory"
         assert v.score == 8
@@ -170,7 +170,7 @@ class TestGraders:
     def test_financials_grader_parses_cash_conversion(self):
         payload = ('<json>{"cfo_to_op_profit":0.94,"fcf_positive_years":9,"score":7,'
                    '"growth_score":6,"evidence":"CFO tracks profit"}</json>')
-        with patch("tmmf.nodes.phases.llm.complete", return_value=payload):
+        with patch("tmmf.logic.phases.llm.complete", return_value=payload):
             v = phases.grade_financials("BLS", "BLS International", {"screener": "s"})
         assert v.cfo_to_op_profit == 0.94
         assert v.fcf_positive_years == 9
@@ -178,7 +178,7 @@ class TestGraders:
     def test_valuation_grader_allows_missing_multiples(self):
         payload = ('<json>{"pe":61.0,"peg":null,"fcf_yield":1.2,"score":3,'
                    '"what_must_happen":"25% EPS CAGR for five years"}</json>')
-        with patch("tmmf.nodes.phases.llm.complete", return_value=payload):
+        with patch("tmmf.logic.phases.llm.complete", return_value=payload):
             v = phases.grade_valuation("BLS", "BLS International", {"yfinance": "y"})
         assert v.peg is None
         assert v.score == 3
@@ -192,7 +192,7 @@ class TestGraders:
                     '"what_must_happen":"hold margins"}</json>')
 
         evidence = {"yfinance": "YF_TEXT", "annual_report": "AR_TEXT"}
-        with patch("tmmf.nodes.phases.llm.complete", side_effect=fake_complete):
+        with patch("tmmf.logic.phases.llm.complete", side_effect=fake_complete):
             phases.grade_valuation("BLS", "BLS International", evidence)
         assert "YF_TEXT" in captured["prompt"]
         assert "AR_TEXT" not in captured["prompt"]
@@ -203,7 +203,7 @@ class TestGradeForensic:
         payload = ('<json>{"answers":[{"qid":"A2","grade":"red",'
                    '"finding":"Rising RPT flows to promoter entity"}],'
                    '"score":2,"worst_finding":"RPT siphoning"}</json>')
-        with patch("tmmf.nodes.phases.llm.complete", return_value=payload):
+        with patch("tmmf.logic.phases.llm.complete", return_value=payload):
             v = phases.grade_forensic("BLS", "BLS International", {"invert_web": "w"})
         assert v.red_flag
         assert v.unverified_count == 13      # the 13 unanswered backfill as ⚪
@@ -217,7 +217,7 @@ class TestGradeForensic:
 
         evidence = {"invert_web": "WEB_TEXT", "annual_report": "AR_TEXT",
                     "shareholding": "SH_TEXT", "yfinance": "YF_TEXT"}
-        with patch("tmmf.nodes.phases.llm.complete", side_effect=fake_complete):
+        with patch("tmmf.logic.phases.llm.complete", side_effect=fake_complete):
             phases.grade_forensic("BLS", "BLS International", evidence)
         for expected in ("WEB_TEXT", "AR_TEXT", "SH_TEXT"):
             assert expected in captured["prompt"]
@@ -225,7 +225,7 @@ class TestGradeForensic:
 
     def test_empty_battery_is_all_unverified_not_all_clean(self):
         payload = '<json>{"answers":[],"score":5,"worst_finding":""}</json>'
-        with patch("tmmf.nodes.phases.llm.complete", return_value=payload):
+        with patch("tmmf.logic.phases.llm.complete", return_value=payload):
             v = phases.grade_forensic("BLS", "BLS International", {})
         assert v.unverified_count == 14
         assert not v.red_flag
@@ -258,7 +258,7 @@ def _verdicts() -> _Verdicts:
 
 class TestComposeReport:
     def test_report_carries_every_phase_verdict(self):
-        with patch("tmmf.nodes.phases.llm.complete", return_value="THE REPORT"):
+        with patch("tmmf.logic.phases.llm.complete", return_value="THE REPORT"):
             out = phases.compose_report("BLS", "BLS International", **_verdicts())
         assert out == "THE REPORT"
 
@@ -269,7 +269,7 @@ class TestComposeReport:
             captured["prompt"] = prompt
             return "report"
 
-        with patch("tmmf.nodes.phases.llm.complete", side_effect=fake_complete):
+        with patch("tmmf.logic.phases.llm.complete", side_effect=fake_complete):
             phases.compose_report("BLS", "BLS International", **_verdicts())
         assert "regulatory" in captured["prompt"]
         assert "0.94" in captured["prompt"]

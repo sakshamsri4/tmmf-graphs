@@ -1,4 +1,4 @@
-"""Tests for tmmf.munger_gate — the three-way Charlie bare-minimum gate.
+"""Tests for tmmf.logic.munger_gate — the three-way Charlie bare-minimum gate.
 
 Builds minimal fundamentals dicts shaped like fetch_fundamentals output.
 Every check has PASS/BORDERLINE/FAIL/UNKNOWN cases; the roll-up is tested
@@ -6,7 +6,7 @@ including "missing core data never silently passes".
 """
 import copy
 
-from tmmf.munger_gate import (
+from tmmf.logic.munger_gate import (
     PASS,
     BORDERLINE,
     FAIL,
@@ -306,19 +306,19 @@ def _fund(eps_series, pe):
 
 class TestPegGuard:
     def test_peg_is_none_when_growth_is_unsustainable(self):
-        from tmmf import munger_gate as g
+        from tmmf.logic import munger_gate as g
 
         assert g._peg_metric(_fund([5.43, 19.17, 32.65, 61.31], 60.6)) is None
 
     def test_peg_still_computed_at_a_normal_growth_rate(self):
-        from tmmf import munger_gate as g
+        from tmmf.logic import munger_gate as g
 
         # 20 -> 34.56 over 3y = 20% CAGR, PE 30 -> PEG 1.5
         peg = g._peg_metric(_fund([20.0, 24.0, 28.8, 34.56], 30.0))
         assert peg is not None and 1.4 < peg < 1.6
 
     def test_valuation_check_says_why_it_skipped_peg(self):
-        from tmmf import munger_gate as g
+        from tmmf.logic import munger_gate as g
 
         r = g.check_valuation(_fund([5.43, 19.17, 32.65, 61.31], 60.6))
         assert "124" in r.detail and "unsustainable" in r.detail.lower()

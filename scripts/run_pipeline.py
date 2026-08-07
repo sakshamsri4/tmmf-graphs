@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 from tmmf.pipeline import load_shortlist, survivors  # noqa: E402
 from tmmf.graphs.screen import build_screen_graph  # noqa: E402
 from tmmf.graphs.researcher import build_graph, make_thread_id  # noqa: E402
-from tmmf.core import trace  # noqa: E402
+from tmmf import trace  # noqa: E402
 
 _REPO = Path(__file__).parents[1]
 

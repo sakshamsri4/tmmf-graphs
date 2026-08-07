@@ -15,7 +15,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel
 
-from tmmf.core import claude_client, llm
+from tmmf import llm
 from tmmf.state import (
     QIDS,
     FinancialVerdict,
@@ -27,7 +27,6 @@ from tmmf.state import (
     ValuationVerdict,
 )
 
-_SKILL = claude_client._SYSTEM_PROMPT   # researcher skill markdown as system prompt
 _T = TypeVar("_T", bound=BaseModel)
 
 __all__ = [
@@ -88,7 +87,7 @@ def _slice(evidence: dict[str, str], *keys: str) -> str:
 def _ask(prompt: str, model: type[_T], task: str = "judge") -> _T:
     """One LLM call, validated into `model`. Raises on unparseable output —
     the calling node decides whether that is fatal."""
-    return model.model_validate(llm.extract_json(llm.complete(prompt, task=task, system=_SKILL)))
+    return model.model_validate(llm.extract_json(llm.complete(prompt, task=task, system=llm.SKILL)))
 
 
 def grade_phase1(ticker: str, company_name: str, evidence: dict[str, str]) -> PhaseOneVerdict:
@@ -237,4 +236,4 @@ def compose_report(
         "not be verified, and name them as research gaps. Output prose only — no JSON, "
         "no score. 800-1500 words."
     )
-    return llm.complete(prompt, task="judge", system=_SKILL)
+    return llm.complete(prompt, task="judge", system=llm.SKILL)

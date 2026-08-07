@@ -1,11 +1,9 @@
-"""Unit tests for src/tmmf/graphs/auditor.py and src/tmmf/nodes/auditor.py
+"""Unit tests for src/tmmf/graphs/auditor.py and src/tmmf/logic/auditor.py
 
 All external calls (Claude, Notion API, file I/O) are mocked.
 """
 from __future__ import annotations
 
-import subprocess
-import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -67,11 +65,11 @@ class TestReaderNodes:
         # read_holdings resolves _FUND_SNAPSHOT at call time — patch the module constant
         f = tmp_path / "FUND_SNAPSHOT.md"
         f.write_text("# FUND SNAPSHOT\nsome holdings")
-        with patch("tmmf.nodes.auditor._FUND_SNAPSHOT", f):
-            from tmmf.nodes.auditor import read_holdings as _rh
+        with patch("tmmf.logic.auditor._FUND_SNAPSHOT", f):
+            from tmmf.logic.auditor import read_holdings as _rh
             assert "FUND SNAPSHOT" in _rh()
         # Also test via the graph node using a direct path arg
-        from tmmf.nodes.auditor import read_holdings
+        from tmmf.logic.auditor import read_holdings
         assert "FUND SNAPSHOT" in read_holdings(f)
         result = {"holdings_raw": read_holdings(f), "missing_files": []}
         assert "FUND SNAPSHOT" in result["holdings_raw"]
@@ -79,10 +77,10 @@ class TestReaderNodes:
 
     def test_holdings_reader_missing_file(self, tmp_path):
         missing = tmp_path / "nonexistent.md"
-        from tmmf.nodes.auditor import read_holdings
+        from tmmf.logic.auditor import read_holdings
         assert read_holdings(missing) == "FILE_MISSING"
         # Via graph node
-        with patch("tmmf.nodes.auditor._FUND_SNAPSHOT", missing):
+        with patch("tmmf.logic.auditor._FUND_SNAPSHOT", missing):
             result = holdings_reader_node({})
         assert result["holdings_raw"] == ""
         assert "FUND_SNAPSHOT.md" in result["missing_files"]
@@ -90,27 +88,27 @@ class TestReaderNodes:
     def test_research_reader_returns_content(self, tmp_path):
         f = tmp_path / "RESEARCH_INDEX.md"
         f.write_text("# Research Index\n11 companies")
-        from tmmf.nodes.auditor import read_research_index
+        from tmmf.logic.auditor import read_research_index
         assert "Research Index" in read_research_index(f)
-        with patch("tmmf.nodes.auditor._RESEARCH_INDEX", f):
+        with patch("tmmf.logic.auditor._RESEARCH_INDEX", f):
             result = research_reader_node({})
         assert "Research Index" in result["research_summary"]
         assert result["missing_files"] == []
 
     def test_research_reader_missing_file(self, tmp_path):
         missing = tmp_path / "nonexistent.md"
-        from tmmf.nodes.auditor import read_research_index
+        from tmmf.logic.auditor import read_research_index
         assert read_research_index(missing) == "FILE_MISSING"
-        with patch("tmmf.nodes.auditor._RESEARCH_INDEX", missing):
+        with patch("tmmf.logic.auditor._RESEARCH_INDEX", missing):
             result = research_reader_node({})
         assert result["research_summary"] == ""
         assert "RESEARCH_INDEX.md" in result["missing_files"]
 
     def test_macro_reader_returns_empty_if_missing(self, tmp_path):
         missing = tmp_path / "nonexistent.md"
-        from tmmf.nodes.auditor import read_macro_context
+        from tmmf.logic.auditor import read_macro_context
         assert read_macro_context(missing) == ""
-        with patch("tmmf.nodes.auditor._MACRO_CONTEXT", missing):
+        with patch("tmmf.logic.auditor._MACRO_CONTEXT", missing):
             result = macro_reader_node({})
         assert result["macro_context"] == ""
         assert result["missing_files"] == []
@@ -118,9 +116,9 @@ class TestReaderNodes:
     def test_macro_reader_returns_content_if_present(self, tmp_path):
         f = tmp_path / "MACRO_CONTEXT.md"
         f.write_text("# Macro\nGDP growth 7%")
-        from tmmf.nodes.auditor import read_macro_context
+        from tmmf.logic.auditor import read_macro_context
         assert "GDP growth 7%" in read_macro_context(f)
-        with patch("tmmf.nodes.auditor._MACRO_CONTEXT", f):
+        with patch("tmmf.logic.auditor._MACRO_CONTEXT", f):
             result = macro_reader_node({})
         assert "GDP growth 7%" in result["macro_context"]
 
@@ -305,16 +303,12 @@ class TestBuildAuditorGraph:
 # ---------------------------------------------------------------------------
 
 class TestRunAuditScript:
-    def test_exits_with_error_if_fund_snapshot_missing(self, tmp_path, monkeypatch):
-        """Script should exit with non-zero code when FUND_SNAPSHOT.md is missing."""
-        script = Path(__file__).parents[2] / "scripts" / "run_audit.py"
-        env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": str(Path(__file__).parents[2] / "src")}
-        result = subprocess.run(
-            [sys.executable, str(script), "--dry-run", f"--vault-dir={tmp_path}"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            env=env,
-        )
-        assert result.returncode != 0
-        assert "FUND_SNAPSHOT" in result.stderr or "FUND_SNAPSHOT" in result.stdout
+    def test_exits_with_error_if_fund_snapshot_missing(self, tmp_path, monkeypatch, capsys):
+        """Pre-flight should exit non-zero, naming the missing file."""
+        import run_audit
+
+        monkeypatch.setattr(run_audit, "_VAULT", tmp_path)
+        with pytest.raises(SystemExit) as exc:
+            run_audit._check_required_files()
+        assert exc.value.code != 0
+        assert "FUND_SNAPSHOT" in capsys.readouterr().out

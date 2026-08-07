@@ -15,8 +15,8 @@ from typing import Annotated, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
-from tmmf.core import trace
-from tmmf.invert import InvertVerdict, classify
+from tmmf import trace
+from tmmf.logic.invert import InvertVerdict, classify
 
 
 class ScreenState(TypedDict):

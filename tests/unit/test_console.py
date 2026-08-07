@@ -1,12 +1,12 @@
-"""Unit tests for src/tmmf/core/console.py — timer pause/resume."""
+"""Unit tests for scripts/_cli.py — timer pause/resume."""
 from __future__ import annotations
 
 import time
 
 import pytest
 
-import tmmf.core.console as console_mod
-from tmmf.core.console import (
+import _cli as console_mod
+from _cli import (
     pause_timer,
     reset_run,
     resume_timer,

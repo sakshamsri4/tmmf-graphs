@@ -4,13 +4,10 @@ import datetime
 import json
 from pathlib import Path
 
-from tmmf.core import claude_client, llm
-from tmmf import playbook
+from tmmf import llm
 from tmmf.tools import web_search
 
-_SKILL = claude_client._SYSTEM_PROMPT  # researcher skill markdown, reused as the system prompt
-_PLAYBOOK_ROOT = Path(__file__).parents[3] / "vault" / "PLAYBOOK"
-from tmmf.state import MungerScore, PlanStep, ThesisVerdict
+from tmmf.state import PlanStep, ThesisVerdict
 from tmmf.tools.apify import fetch_and_cache
 from tmmf.tools.ticker_resolver import TickerResolveError, resolve as resolve_ticker, yf_symbol
 from tmmf.tools.yfinance_client import (
@@ -167,7 +164,7 @@ def plan_research(ticker: str, company_name: str) -> list[PlanStep]:
         '"source", "url", "cache_key", "rationale". '
         f'Use "{ticker.lower()}_<source>" as cache_key pattern.'
     )
-    raw = llm.extract_json(llm.complete(prompt, task="summarize", system=_SKILL))
+    raw = llm.extract_json(llm.complete(prompt, task="summarize", system=llm.SKILL))
     return [PlanStep.model_validate(step) for step in raw]
 
 
@@ -315,56 +312,6 @@ def fetch_invert_web(ticker: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Phase 3 — Synthesis
-# ---------------------------------------------------------------------------
-
-def _apply_forensic_veto(score_data: dict) -> MungerScore:
-    """Phase-4 veto: any 🔴 forensic red flag caps overall ≤ 4 — a crook is
-    uninvestable at any price, regardless of moat/financials."""
-    red = bool(score_data.pop("forensic_red_flag", False))
-    score_data.pop("forensic_reason", None)
-    if red:
-        score_data["overall"] = min(int(score_data.get("overall", 4)), 4)
-    return MungerScore.model_validate(score_data)
-
-
-def synthesise(
-    ticker: str,
-    company_name: str,
-    evidence: dict[str, str],
-    playbook_root: Path = _PLAYBOOK_ROOT,
-) -> tuple[str, MungerScore]:
-    """Phase 3 — 7-phase Munger synthesis + Phase-4 forensic veto, with Playbook priors."""
-    evidence_block = "\n\n".join(
-        f"### {source.upper()}\n{content}" for source, content in evidence.items()
-    )
-    entries = playbook.read_playbook(playbook_root)
-    lessons_block = (
-        f"Prior cross-company Playbook lessons (apply as prior wisdom):\n"
-        f"{playbook.render_context(entries)}\n\n"
-        if entries else ""
-    )
-    prompt = (
-        lessons_block
-        + f"Analyse {company_name} (NSE: {ticker}) using the 7-phase Munger framework.\n\n"
-        f"{evidence_block}\n\n"
-        "Run the Phase-4 forensic incentive battery: managerial remuneration vs profit, "
-        "related-party transactions, promoter pledge, auditor qualification/resignation, "
-        "promoter's other/competing companies, proxy-advisory (IiAS/SES) AGAINST votes. "
-        "A crook running a wonderful business is uninvestable at any price.\n\n"
-        "After the full analysis, output your scores inside <json>…</json> tags. "
-        "The JSON must have these integer fields (1–10): "
-        '"overall", "moat", "financial_quality", "management", "valuation", "growth"; '
-        'plus "forensic_red_flag" (boolean — true if ANY fraud-class 🔴 finding) and '
-        '"forensic_reason" (string — the single worst finding, or "").'
-    )
-    raw_text = llm.complete(prompt, task="judge", system=_SKILL)
-    score_data = llm.extract_json(raw_text)
-    assert isinstance(score_data, dict)
-    return raw_text, _apply_forensic_veto(score_data)
-
-
-# ---------------------------------------------------------------------------
 # Phase 4 — Thesis generation
 # ---------------------------------------------------------------------------
 
@@ -377,5 +324,5 @@ def generate_thesis(ticker: str, synthesis: str) -> ThesisVerdict:
         '"one_line" (string), "kill_conditions" (array of ≥ 3 strings), '
         '"falsifiable" (boolean), "holding_period" (string).'
     )
-    verdict_data = llm.extract_json(llm.complete(prompt, task="judge", system=_SKILL))
+    verdict_data = llm.extract_json(llm.complete(prompt, task="judge", system=llm.SKILL))
     return ThesisVerdict.model_validate(verdict_data)

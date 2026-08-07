@@ -17,7 +17,7 @@ import logging
 import re
 from pathlib import Path
 
-from tmmf import munger_gate
+from tmmf.logic import munger_gate
 from tmmf.state import MungerScore, ResearchState, ThesisVerdict
 from tmmf.tools.notion import (
     MUNGER_DB_ID,

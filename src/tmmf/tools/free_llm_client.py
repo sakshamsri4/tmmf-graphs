@@ -4,7 +4,7 @@ Every free-tier provider below exposes the same OpenAI ``chat/completions``
 contract, so one thin ``requests``-based caller reaches all of them by swapping
 ``base_url`` + key + model — no per-provider SDK, no new dependency.
 
-Design mirrors ``tmmf.core.claude_client``: ``load_dotenv()`` at import, keys
+``load_dotenv()`` at import, keys
 read from the environment. Unlike the paid Claude client this one is **free**
 and **degrades gracefully** — each task has a fallback chain, and a provider
 with no key (or a rate-limited / failing one) is skipped for the next in line.
@@ -35,7 +35,7 @@ from typing import Optional
 import requests
 from dotenv import load_dotenv
 
-from tmmf.core import trace
+from tmmf import trace
 
 load_dotenv()
 

@@ -23,11 +23,12 @@ PYTHONPATH=src python3 scripts/run_research.py TICKER "Company Name"
 ## Layout
 
 ```
-src/tmmf/graphs/   graph construction (nodes → edges → compile)
-src/tmmf/nodes/    node implementations
-src/tmmf/core/     checkpointing, tracing, the LLM seam, console
+src/tmmf/graphs/   one file per graph: nodes → edges → compile
+src/tmmf/logic/    the reasoning the nodes delegate to (graders, invert gate, writers)
 src/tmmf/tools/    data-source clients (yfinance, Screener, NSE, Notion, web, PDF)
 src/tmmf/state.py  typed graph state + Pydantic verdicts
+src/tmmf/{llm,trace,checkpoint}.py   the three leaf seams
+scripts/_cli.py    shared rich console, graph-stream printer, approve prompt
 ```
 
 `traces/<label>_<date>.jsonl` gets one JSON line per graph node and per LLM call —
@@ -37,8 +38,8 @@ always on, local-only, zero config. LangSmith is the separate opt-in cloud layer
 ## Tests
 
 ```bash
+pip install -r requirements-dev.txt
 python3 -m pytest -q
 ```
 
-Two tests in `tests/integration/test_full_run.py` call a live free-LLM provider and
-need a real key in `.env`; everything else runs offline.
+The whole suite runs offline — every external call is mocked at the boundary.

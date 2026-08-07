@@ -14,7 +14,7 @@ Graph topology:
     → [route_after_thesis] →  notion_writer  |  compose_node (retry)
     → END
 
-Durable checkpointing (SqliteSaver via tmmf.core.checkpoint): a run survives the
+Durable checkpointing (SqliteSaver via tmmf.checkpoint): a run survives the
 process, resumable via thread_id = "{ticker}_{YYYY-MM-DD}".
 Human-in-the-loop: build_graph(interrupt_before_writer=True) compiles with
 interrupt_before=["notion_writer"] so the caller can review before writing.
@@ -27,9 +27,9 @@ import datetime
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
-from tmmf.core import trace
-from tmmf.core.checkpoint import make_checkpointer
-from tmmf.nodes.phases import (
+from tmmf import trace
+from tmmf.checkpoint import make_checkpointer
+from tmmf.logic.phases import (
     apply_veto,
     compose_report,
     grade_financials,
@@ -39,7 +39,7 @@ from tmmf.nodes.phases import (
     grade_valuation,
     weighted_overall,
 )
-from tmmf.nodes.researcher import (
+from tmmf.logic.researcher import (
     fetch_annual_report_local,
     fetch_concall_local,
     fetch_invert_web,
@@ -50,7 +50,6 @@ from tmmf.nodes.researcher import (
     fetch_yfinance,
     generate_thesis,
     plan_research,
-    synthesise,
 )
 from tmmf.state import (
     DataQualityVerdict,
@@ -269,12 +268,39 @@ def phase1_gate_node(state: ResearchState) -> dict:
     return result
 
 
-_GRADERS = [
-    "phase2_moat_node",
-    "phase3_financials_node",
-    "phase4_forensic_node",
-    "phase5_valuation_node",
-]
+def _grader(node: str, key: str, grade, neutral):
+    """One of the four parallel graders.
+
+    A grader that dies returns a NEUTRAL 4, never a silent 10 — a failed phase
+    must not look like a passing one. The error lands in state["errors"] and the
+    trace. ``neutral`` builds that fallback verdict from the exception.
+    """
+    @trace.traced(node.removesuffix("_node"))
+    def run(state: ResearchState) -> dict:
+        errors: list[str] = []
+        try:
+            verdict = grade(state["ticker"], state["company_name"], state.get("evidence", {}))
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{node}: {exc}")
+            verdict = neutral(exc)
+        return {key: verdict, "errors": errors}
+    return run
+
+
+# Phase 4 holds the veto, so its failure mode matters most: a dead battery grades
+# every question ⚪ (unverified) — it never accuses, and never clears.
+_GRADERS = {
+    "phase2_moat_node": ("moat", lambda *a: grade_moat(*a), lambda e: MoatVerdict(
+        moat_type="none", pricing_power=False, score=4, evidence=f"grader unavailable: {e}")),
+    "phase3_financials_node": ("financials", lambda *a: grade_financials(*a), lambda e: FinancialVerdict(
+        cfo_to_op_profit=None, fcf_positive_years=None, score=4, growth_score=4,
+        evidence=f"grader unavailable: {e}")),
+    "phase4_forensic_node": ("forensic", lambda *a: grade_forensic(*a), lambda e: ForensicVerdict(
+        answers=[], score=4, worst_finding=f"battery unavailable: {e}")),
+    "phase5_valuation_node": ("valuation", lambda *a: grade_valuation(*a), lambda e: ValuationVerdict(
+        pe=None, peg=None, fcf_yield=None, score=4,
+        what_must_happen=f"grader unavailable: {e}")),
+}
 
 
 def route_after_gate(state: ResearchState):
@@ -286,56 +312,11 @@ def route_after_gate(state: ResearchState):
     return list(_GRADERS)
 
 
-# A grader that dies returns a NEUTRAL 4, never a silent 10 — a failed phase must
-# not look like a passing one. The error lands in state["errors"] and the trace.
-@trace.traced("phase2_moat")
-def phase2_moat_node(state: ResearchState) -> dict:
-    errors: list[str] = []
-    try:
-        verdict = grade_moat(state["ticker"], state["company_name"], state.get("evidence", {}))
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"phase2_moat_node: {exc}")
-        verdict = MoatVerdict(moat_type="none", pricing_power=False, score=4,
-                              evidence=f"grader unavailable: {exc}")
-    return {"moat": verdict, "errors": errors}
 
-
-@trace.traced("phase3_financials")
-def phase3_financials_node(state: ResearchState) -> dict:
-    errors: list[str] = []
-    try:
-        verdict = grade_financials(state["ticker"], state["company_name"], state.get("evidence", {}))
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"phase3_financials_node: {exc}")
-        verdict = FinancialVerdict(cfo_to_op_profit=None, fcf_positive_years=None, score=4,
-                                   growth_score=4, evidence=f"grader unavailable: {exc}")
-    return {"financials": verdict, "errors": errors}
-
-
-@trace.traced("phase5_valuation")
-def phase5_valuation_node(state: ResearchState) -> dict:
-    errors: list[str] = []
-    try:
-        verdict = grade_valuation(state["ticker"], state["company_name"], state.get("evidence", {}))
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"phase5_valuation_node: {exc}")
-        verdict = ValuationVerdict(pe=None, peg=None, fcf_yield=None, score=4,
-                                   what_must_happen=f"grader unavailable: {exc}")
-    return {"valuation": verdict, "errors": errors}
-
-
-@trace.traced("phase4_forensic")
-def phase4_forensic_node(state: ResearchState) -> dict:
-    """Phase 4 holds the veto, so its failure mode matters most: a dead battery
-    grades every question ⚪ (unverified) — it never accuses, and never clears."""
-    errors: list[str] = []
-    try:
-        verdict = grade_forensic(state["ticker"], state["company_name"], state.get("evidence", {}))
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"phase4_forensic_node: {exc}")
-        verdict = ForensicVerdict(answers=[], score=4,
-                                  worst_finding=f"battery unavailable: {exc}")
-    return {"forensic": verdict, "errors": errors}
+phase2_moat_node = _grader("phase2_moat_node", *_GRADERS["phase2_moat_node"])
+phase3_financials_node = _grader("phase3_financials_node", *_GRADERS["phase3_financials_node"])
+phase4_forensic_node = _grader("phase4_forensic_node", *_GRADERS["phase4_forensic_node"])
+phase5_valuation_node = _grader("phase5_valuation_node", *_GRADERS["phase5_valuation_node"])
 
 
 @trace.traced("compose")
@@ -389,24 +370,6 @@ def compose_node(state: ResearchState) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# S3.4 — Synthesis node
-# ---------------------------------------------------------------------------
-
-@trace.traced("synthesis")
-def synthesis_node(state: ResearchState) -> dict:
-    """Run 7-phase Munger synthesis with extended thinking."""
-    ticker = state["ticker"]
-    company_name = state["company_name"]
-    evidence: dict[str, str] = state.get("evidence", {})
-
-    try:
-        raw_text, score = synthesise(ticker, company_name, evidence)
-        return {"synthesis_raw": raw_text, "munger_score": score}
-    except Exception as exc:
-        return {"errors": [f"synthesis_node: {exc}"], "synthesis_raw": "", "munger_score": None}
-
-
-# ---------------------------------------------------------------------------
 # S3.5 — Thesis Judge node + routing
 # ---------------------------------------------------------------------------
 
@@ -446,7 +409,7 @@ def route_after_thesis(state: ResearchState) -> str:
 # S4 — Notion writer (real upsert, replaces Sprint 3 stub)
 # ---------------------------------------------------------------------------
 
-from tmmf.nodes.notion_writer import write_research as _write_research  # noqa: E402
+from tmmf.logic.notion_writer import write_research as _write_research  # noqa: E402
 
 notion_writer = trace.wrap("notion_writer", _write_research)
 
@@ -491,7 +454,7 @@ def build_graph(interrupt_before_writer: bool = False):
     g.add_conditional_edges(
         "phase1_gate_node",
         route_after_gate,
-        _GRADERS + ["notion_writer"],
+        list(_GRADERS) + ["notion_writer"],
     )
     for grader in _GRADERS:
         g.add_edge(grader, "compose_node")

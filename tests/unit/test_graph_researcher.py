@@ -24,7 +24,6 @@ from tmmf.graphs.researcher import (
     route_after_judge,
     route_after_thesis,
     route_workers,
-    synthesis_node,
     thesis_judge_node,
     worker_node,
 )
@@ -358,42 +357,6 @@ class TestRouteAfterJudge:
 
 
 # ---------------------------------------------------------------------------
-# S3.4 — synthesis_node
-# ---------------------------------------------------------------------------
-
-class TestSynthesisNode:
-    def test_sets_raw_and_score(self):
-        with (
-            patch("tmmf.graphs.researcher.synthesise", return_value=("raw text about BLS", _VALID_SCORE)),
-        ):
-            state = _base_state(evidence={"screener": "data"})
-            result = synthesis_node(state)
-
-        assert result["synthesis_raw"] == "raw text about BLS"
-        assert result["munger_score"] == _VALID_SCORE
-
-    def test_error_stored_in_errors(self):
-        with patch("tmmf.graphs.researcher.synthesise", side_effect=RuntimeError("API error")):
-            state = _base_state(evidence={"screener": "data"})
-            result = synthesis_node(state)
-
-        assert "synthesis_node" in result["errors"][0]
-        assert result["munger_score"] is None
-        assert result["synthesis_raw"] == ""
-
-    def test_returns_only_its_own_new_error(self):
-        # errors is Annotated[list[str], operator.add] — a node must return only
-        # its own new errors; LangGraph's reducer appends them to prior state.
-        # Re-returning the accumulated list here would double-count under the
-        # reducer (or quadruple-count across a 4-way parallel superstep).
-        with patch("tmmf.graphs.researcher.synthesise", side_effect=RuntimeError("err")):
-            state = _base_state(evidence={}, errors=["prior error"])
-            result = synthesis_node(state)
-
-        assert result["errors"] == ["synthesis_node: err"]
-
-
-# ---------------------------------------------------------------------------
 # S3.5 — thesis_judge_node / route_after_thesis
 # ---------------------------------------------------------------------------
 
@@ -476,9 +439,9 @@ class TestNotionWriter:
     def test_notion_writer_returns_page_id(self):
         state = _base_state(munger_score=_VALID_SCORE, thesis=_VALID_THESIS)
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", return_value="page-123"),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/x"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", return_value="page-123"),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/x"),
         ):
             result = notion_writer(state)
         assert result["notion_page_id"] == "page-123"
@@ -486,9 +449,9 @@ class TestNotionWriter:
     def test_notion_writer_prints_url(self, capsys):
         state = _base_state(munger_score=_VALID_SCORE, thesis=_VALID_THESIS)
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", return_value="page-123"),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/x"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", return_value="page-123"),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/x"),
         ):
             notion_writer(state)
         captured = capsys.readouterr()
@@ -497,9 +460,9 @@ class TestNotionWriter:
     def test_notion_writer_works_without_score_or_thesis(self):
         state = _base_state()
         with (
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", return_value="page-456"),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/y"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", return_value="page-456"),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/y"),
         ):
             result = notion_writer(state)
         assert result["notion_page_id"] == "page-456"
@@ -725,9 +688,9 @@ class TestCompiledGraphReachesCompose:
             patch.object(researcher_mod, "grade_forensic", return_value=forensic),
             patch.object(researcher_mod, "compose_report", return_value="THE FULL REPORT"),
             patch.object(researcher_mod, "generate_thesis", return_value=thesis),
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", return_value="page-999"),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/page-999"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", return_value="page-999"),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/page-999"),
         ):
             graph = build_graph()
             # invoke() only needs the input to fill in as the run proceeds — the
@@ -807,16 +770,16 @@ class TestCompiledGraphPhaseOneFailReachesWriterWithContent:
             # the failure would be silently swallowed — assert_not_called()
             # below is the only thing that actually catches it.)
             patch.object(researcher_mod, "grade_moat") as mock_grade_moat,
-            patch("tmmf.nodes.notion_writer.search_page", return_value="existing-page-id"),
-            patch("tmmf.nodes.notion_writer.update_page_properties") as mock_update,
+            patch("tmmf.logic.notion_writer.search_page", return_value="existing-page-id"),
+            patch("tmmf.logic.notion_writer.update_page_properties") as mock_update,
             patch(
-                "tmmf.nodes.notion_writer.get_page_content",
+                "tmmf.logic.notion_writer.get_page_content",
                 return_value="## Munger Analysis — 2026-01-01\n\nPrior research.\n\n---\n\n"
                 "## Research Log\n\n| Date | Score | Decision | CMP | Notes |\n"
                 "|---|---|---|---|---|\n| 2026-01-01 | 8/10 | Deep Dive | ₹N/A | Initial research |",
             ),
-            patch("tmmf.nodes.notion_writer.replace_page_content", side_effect=fake_replace),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/page-fail"),
+            patch("tmmf.logic.notion_writer.replace_page_content", side_effect=fake_replace),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/page-fail"),
         ):
             graph = build_graph()
             initial_state = cast(
@@ -905,9 +868,9 @@ class TestCompiledGraphComposeRetryOnUnfalsifiableThesis:
             patch.object(researcher_mod, "grade_forensic", return_value=forensic),
             patch.object(researcher_mod, "compose_report", return_value="THE FULL REPORT") as mock_compose,
             patch.object(researcher_mod, "generate_thesis", side_effect=[not_falsifiable, falsifiable]),
-            patch("tmmf.nodes.notion_writer.search_page", return_value=None),
-            patch("tmmf.nodes.notion_writer.create_page", return_value="page-retry"),
-            patch("tmmf.nodes.notion_writer.get_page_url", return_value="https://notion.so/page-retry"),
+            patch("tmmf.logic.notion_writer.search_page", return_value=None),
+            patch("tmmf.logic.notion_writer.create_page", return_value="page-retry"),
+            patch("tmmf.logic.notion_writer.get_page_url", return_value="https://notion.so/page-retry"),
         ):
             graph = build_graph()
             initial_state = cast(

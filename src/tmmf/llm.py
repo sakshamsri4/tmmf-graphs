@@ -1,21 +1,27 @@
 """Provider-agnostic LLM seam for the graph nodes.
 
 Wraps the free multi-provider client (``tmmf.tools.free_llm_client``) so nodes
-depend on one interface, not a specific backend. Paid Claude still lives in
-``tmmf.core.claude_client`` — wire a ``--paid`` toggle here when a paid run is
-actually needed (YAGNI until then).
+depend on one interface, not a specific backend.
 
 ``task`` routes the two-brain split: ``judge`` for load-bearing reasoning
 (Munger score, thesis), ``summarize`` for mechanical extraction.
+
+``SKILL`` is the researcher skill markdown, used verbatim as every grader's
+system prompt — editing that file changes every grader.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Optional, Union
 
 from tmmf.tools import free_llm_client
+
+SKILL = (Path(__file__).parents[2] / "skills" / "munger-company-researcher.md").read_text(
+    encoding="utf-8"
+)
 
 
 def complete(prompt: str, task: str = "judge", system: Optional[str] = None) -> str:

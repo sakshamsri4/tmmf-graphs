@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tmmf.core import llm
+from tmmf import llm
 from tmmf.state import AuditVerdict
 
 _VAULT = Path(__file__).parents[3] / "vault"

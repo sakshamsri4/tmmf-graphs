@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from tmmf.graphs.screen import build_screen_graph
-from tmmf.invert import InvertVerdict
+from tmmf.logic.invert import InvertVerdict
 
 
 def _verdict(cand):

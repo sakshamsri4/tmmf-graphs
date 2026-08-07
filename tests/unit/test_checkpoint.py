@@ -10,7 +10,7 @@ import sqlite3
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
 
-from tmmf.core import checkpoint
+from tmmf import checkpoint
 
 
 def test_returns_a_saver_backed_by_the_given_file(tmp_path):

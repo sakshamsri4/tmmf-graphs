@@ -8,8 +8,7 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
-from tmmf.nodes.researcher import (
-    _apply_forensic_veto,
+from tmmf.logic.researcher import (
     _identity,
     extract_ar_sections,
     extract_concall_sections,
@@ -22,7 +21,6 @@ from tmmf.nodes.researcher import (
     fetch_tijori,
     fetch_yfinance,
     generate_thesis,
-    synthesise,
 )
 from tmmf.state import MungerScore, ThesisVerdict
 from tmmf.tools.nse_client import NSEFetchError
@@ -77,13 +75,13 @@ _IDENT = ("NAM-INDIA", "NAM-INDIA.NS")
 class TestIdentity:
     def test_identity_resolves(self):
         ident = Identity(nse="NAM-INDIA", bse="540767", isin="INE298J01013", name="N")
-        with patch("tmmf.nodes.researcher.resolve_ticker", return_value=ident):
+        with patch("tmmf.logic.researcher.resolve_ticker", return_value=ident):
             nse, yf = _identity("NAM-INDIA")
         assert nse == "NAM-INDIA"
         assert yf == "NAM-INDIA.NS"
 
     def test_identity_falls_back_on_resolve_error(self):
-        with patch("tmmf.nodes.researcher.resolve_ticker", side_effect=TickerResolveError("x")):
+        with patch("tmmf.logic.researcher.resolve_ticker", side_effect=TickerResolveError("x")):
             nse, yf = _identity("FOO")
         assert nse == "FOO"
         assert yf == "FOO.NS"
@@ -93,12 +91,12 @@ class TestFetchScreener:
     def test_combines_screener_and_yfinance(self):
         """fetch_screener merges Screener page + yfinance statements."""
         with (
-            patch("tmmf.nodes.researcher._identity", return_value=_IDENT),
+            patch("tmmf.logic.researcher._identity", return_value=_IDENT),
             patch(
-                "tmmf.nodes.researcher.fetch_screener_page",
+                "tmmf.logic.researcher.fetch_screener_page",
                 return_value={"ratios": {"roce_pct": 43.8}, "pl_10y": [{"year": "2025"}]},
             ),
-            patch("tmmf.nodes.researcher.get_statements", return_value={"pl": [{"year": 2025}]}),
+            patch("tmmf.logic.researcher.get_statements", return_value={"pl": [{"year": 2025}]}),
         ):
             result = fetch_screener("NAM-INDIA")
         assert "Screener" in result
@@ -108,9 +106,9 @@ class TestFetchScreener:
     def test_screener_unavailable_degrades_gracefully(self):
         """A Screener failure does not raise — it degrades to an 'unavailable' note."""
         with (
-            patch("tmmf.nodes.researcher._identity", return_value=("X", "X.NS")),
-            patch("tmmf.nodes.researcher.fetch_screener_page", side_effect=ScreenerError("404")),
-            patch("tmmf.nodes.researcher.get_statements", return_value={"pl": []}),
+            patch("tmmf.logic.researcher._identity", return_value=("X", "X.NS")),
+            patch("tmmf.logic.researcher.fetch_screener_page", side_effect=ScreenerError("404")),
+            patch("tmmf.logic.researcher.get_statements", return_value={"pl": []}),
         ):
             result = fetch_screener("X")
         assert "Screener — unavailable" in result
@@ -119,10 +117,10 @@ class TestFetchScreener:
 class TestFetchYfinance:
     def test_returns_fundamentals_and_forward(self):
         with (
-            patch("tmmf.nodes.researcher._identity", return_value=_IDENT),
-            patch("tmmf.nodes.researcher.get_fundamentals", return_value={"cmp": 1089, "pe": 45.5}),
+            patch("tmmf.logic.researcher._identity", return_value=_IDENT),
+            patch("tmmf.logic.researcher.get_fundamentals", return_value={"cmp": 1089, "pe": 45.5}),
             patch(
-                "tmmf.nodes.researcher.get_forward_estimates",
+                "tmmf.logic.researcher.get_forward_estimates",
                 return_value={"target_mean": 1095, "num_analysts": 23},
             ),
         ):
@@ -132,9 +130,9 @@ class TestFetchYfinance:
 
     def test_forward_unavailable_degrades_gracefully(self):
         with (
-            patch("tmmf.nodes.researcher._identity", return_value=("X", "X.NS")),
-            patch("tmmf.nodes.researcher.get_fundamentals", return_value={"cmp": 1}),
-            patch("tmmf.nodes.researcher.get_forward_estimates", side_effect=YFinanceError("empty")),
+            patch("tmmf.logic.researcher._identity", return_value=("X", "X.NS")),
+            patch("tmmf.logic.researcher.get_fundamentals", return_value={"cmp": 1}),
+            patch("tmmf.logic.researcher.get_forward_estimates", side_effect=YFinanceError("empty")),
         ):
             result = fetch_yfinance("X")
         assert "Forward estimates — unavailable" in result
@@ -143,9 +141,9 @@ class TestFetchYfinance:
 class TestFetchShareholding:
     def test_returns_shareholding(self):
         with (
-            patch("tmmf.nodes.researcher._identity", return_value=_IDENT),
+            patch("tmmf.logic.researcher._identity", return_value=_IDENT),
             patch(
-                "tmmf.nodes.researcher.get_shareholding",
+                "tmmf.logic.researcher.get_shareholding",
                 return_value={"promoter_pct": 71.93, "trend": [1, 2, 3]},
             ),
         ):
@@ -155,8 +153,8 @@ class TestFetchShareholding:
 
     def test_unavailable_degrades_gracefully(self):
         with (
-            patch("tmmf.nodes.researcher._identity", return_value=("X", "X.NS")),
-            patch("tmmf.nodes.researcher.get_shareholding", side_effect=NSEFetchError("blocked")),
+            patch("tmmf.logic.researcher._identity", return_value=("X", "X.NS")),
+            patch("tmmf.logic.researcher.get_shareholding", side_effect=NSEFetchError("blocked")),
         ):
             result = fetch_shareholding("X")
         assert "unavailable" in result
@@ -165,9 +163,9 @@ class TestFetchShareholding:
 class TestFetchNse:
     def test_returns_governance(self):
         with (
-            patch("tmmf.nodes.researcher._identity", return_value=_IDENT),
+            patch("tmmf.logic.researcher._identity", return_value=_IDENT),
             patch(
-                "tmmf.nodes.researcher.get_governance",
+                "tmmf.logic.researcher.get_governance",
                 return_value={"announcements": [{"date": "x"}], "count": 1},
             ),
         ):
@@ -177,8 +175,8 @@ class TestFetchNse:
 
     def test_unavailable_degrades_gracefully(self):
         with (
-            patch("tmmf.nodes.researcher._identity", return_value=("X", "X.NS")),
-            patch("tmmf.nodes.researcher.get_governance", side_effect=NSEFetchError("blocked")),
+            patch("tmmf.logic.researcher._identity", return_value=("X", "X.NS")),
+            patch("tmmf.logic.researcher.get_governance", side_effect=NSEFetchError("blocked")),
         ):
             result = fetch_nse_announcements("X")
         assert "unavailable" in result
@@ -186,7 +184,7 @@ class TestFetchNse:
 
 class TestFetchTijori:
     def test_fetch_tijori_uses_correct_url(self):
-        with patch("tmmf.nodes.researcher.fetch_and_cache", return_value=("t", False)) as mock:
+        with patch("tmmf.logic.researcher.fetch_and_cache", return_value=("t", False)) as mock:
             fetch_tijori("HDFCBANK")
         mock.assert_called_once_with(
             "https://tijorifinance.com/company/HDFCBANK/",
@@ -202,7 +200,7 @@ class TestFetchInvertWeb:
             calls.append(q)
             return []
 
-        with patch("tmmf.nodes.researcher.web_search.search", side_effect=fake_search):
+        with patch("tmmf.logic.researcher.web_search.search", side_effect=fake_search):
             fetch_invert_web("BLS")
         assert len(calls) == 5
         assert any("SEBI" in q for q in calls)
@@ -211,7 +209,7 @@ class TestFetchInvertWeb:
     def test_hits_are_rendered_with_source_urls(self):
         from tmmf.tools.web_search import Hit
         hits = [Hit("MEA cancels BLS tender", "http://example.com/a", "overcharging applicants")]
-        with patch("tmmf.nodes.researcher.web_search.search", return_value=hits):
+        with patch("tmmf.logic.researcher.web_search.search", return_value=hits):
             out = fetch_invert_web("BLS")
         assert "MEA cancels BLS tender" in out
         assert "http://example.com/a" in out
@@ -219,148 +217,25 @@ class TestFetchInvertWeb:
     def test_no_hits_is_not_thin(self):
         from tmmf.graphs.researcher import _is_thin
 
-        with patch("tmmf.nodes.researcher.web_search.search", return_value=[]):
+        with patch("tmmf.logic.researcher.web_search.search", return_value=[]):
             out = fetch_invert_web("BLS")
         assert not _is_thin(out)          # ≥200 chars, so it never triggers a planner retry
         assert "no result" in out.lower()
 
     def test_search_failure_does_not_raise(self):
-        with patch("tmmf.nodes.researcher.web_search.search", side_effect=RuntimeError("ddg down")):
+        with patch("tmmf.logic.researcher.web_search.search", side_effect=RuntimeError("ddg down")):
             out = fetch_invert_web("BLS")
         assert "unavailable" in out.lower()
         assert not out.startswith("FETCH_FAILED")
 
 
 # ---------------------------------------------------------------------------
-# synthesise tests
-# ---------------------------------------------------------------------------
-
-class TestSynthesise:
-    def test_synthesise_returns_munger_score_in_range(self):
-        response = _reply("Analysis text.\n" + _json_block(_VALID_SCORE))
-
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=response):
-            text, score = synthesise("DIXON", "Dixon Technologies", {"screener": "data"})
-
-        assert 1 <= score.overall <= 10
-        assert 1 <= score.moat <= 10
-        assert text == "Analysis text.\n" + _json_block(_VALID_SCORE)
-
-    def test_synthesise_raises_on_score_out_of_range(self):
-        bad_score = {**_VALID_SCORE, "overall": 11}
-        response = _reply(_json_block(bad_score))
-
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=response):
-            with pytest.raises(ValidationError):
-                synthesise("DIXON", "Dixon Technologies", {"screener": "data"})
-
-    def test_synthesise_raises_on_missing_json_block(self):
-        response = _reply("No JSON here at all.")
-
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=response):
-            with pytest.raises(ValueError, match="no JSON found"):
-                synthesise("DIXON", "Dixon Technologies", {"screener": "data"})
-
-
-# ---------------------------------------------------------------------------
-# _apply_forensic_veto / Phase-4 forensic veto tests
-# ---------------------------------------------------------------------------
-
-class TestForensicVeto:
-    def test_red_flag_caps_overall_at_4(self):
-        data = {**_VALID_SCORE, "overall": 9, "forensic_red_flag": True,
-                "forensic_reason": "promoter pledge 60%"}
-        score = _apply_forensic_veto(data)
-        assert score.overall == 4          # capped
-        assert score.moat == _VALID_SCORE["moat"]   # sub-scores untouched
-
-    def test_no_red_flag_leaves_score(self):
-        data = {**_VALID_SCORE, "overall": 8, "forensic_red_flag": False}
-        assert _apply_forensic_veto(data).overall == 8
-
-    def test_missing_forensic_fields_are_tolerated(self):
-        # older/blank JSON without the fields must still validate (default: no flag)
-        assert _apply_forensic_veto({**_VALID_SCORE}).overall == _VALID_SCORE["overall"]
-
-    def test_synthesise_applies_veto_end_to_end(self):
-        red = {**_VALID_SCORE, "overall": 9, "forensic_red_flag": True,
-               "forensic_reason": "RPT siphoning"}
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=_json_block(red)):
-            _, score = synthesise("BLS", "BLS International", {"screener": "data"})
-        assert score.overall == 4
-
-
-# ---------------------------------------------------------------------------
-# Playbook injection tests
-# ---------------------------------------------------------------------------
-
-class TestPlaybookInjection:
-    def test_lessons_prepended_to_prompt(self, tmp_path):
-        # a global playbook lesson must reach the synthesis prompt.
-        # line format (from tmmf.playbook.format_entry): "- [YYYY-MM-DD] (sources) text #tags"
-        (tmp_path / "global.md").write_text(
-            "- [2026-07-01] (X) A cheap high-ROCE PASS is guilty until proven innocent. #india\n"
-        )
-        captured = {}
-
-        def fake_complete(prompt, task="judge", system=None):
-            captured["prompt"] = prompt
-            return _json_block(_VALID_SCORE)
-
-        with patch("tmmf.nodes.researcher.llm.complete", side_effect=fake_complete):
-            synthesise("AAA", "Aaa", {"screener": "d"}, playbook_root=tmp_path)
-        assert "guilty until proven innocent" in captured["prompt"]
-
-    def test_missing_playbook_does_not_crash(self, tmp_path):
-        # empty/absent playbook → no lessons block, no error
-        captured = {}
-
-        def fake_complete(prompt, task="judge", system=None):
-            captured["prompt"] = prompt
-            return _json_block(_VALID_SCORE)
-
-        with patch("tmmf.nodes.researcher.llm.complete", side_effect=fake_complete):
-            _, score = synthesise("AAA", "Aaa", {"screener": "d"}, playbook_root=tmp_path)
-        assert score.overall == _VALID_SCORE["overall"]
-
-
-# ---------------------------------------------------------------------------
-# Playbook root default path test (regression)
-# ---------------------------------------------------------------------------
-
-class TestPlaybookRootDefault:
-    def test_default_root_points_at_real_repo_playbook(self):
-        """Regression test: _PLAYBOOK_ROOT must resolve to the real repo vault/PLAYBOOK.
-
-        Bug: _PLAYBOOK_ROOT = Path(__file__).parents[2] / "vault" / "PLAYBOOK"
-        was resolving to src/vault/PLAYBOOK (nonexistent), silently breaking playbook injection.
-        Fix: changed parents[2] → parents[3] to resolve to repo-root/vault/PLAYBOOK.
-
-        This test FAILS if the constant is misconfigured.
-        """
-        from tmmf.nodes.researcher import _PLAYBOOK_ROOT
-
-        # Sanity checks on the resolved path structure
-        assert _PLAYBOOK_ROOT.name == "PLAYBOOK"
-        assert _PLAYBOOK_ROOT.parent.name == "vault"
-
-        # The real playbook root must exist (repo is properly cloned/set up)
-        assert _PLAYBOOK_ROOT.exists(), (
-            f"default playbook root does not exist: {_PLAYBOOK_ROOT}\n"
-            f"If this test fails, check that _PLAYBOOK_ROOT in researcher.py "
-            f"uses parents[3], not parents[2]"
-        )
-
-
-# ---------------------------------------------------------------------------
-# generate_thesis tests
-# ---------------------------------------------------------------------------
 
 class TestGenerateThesis:
     def test_generate_thesis_returns_verdict(self):
         response = _reply(_json_block(_VALID_THESIS))
 
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=response):
+        with patch("tmmf.logic.researcher.llm.complete", return_value=response):
             verdict = generate_thesis("DIXON", "synthesis text")
 
         assert verdict.one_line.startswith("DIXON")
@@ -371,7 +246,7 @@ class TestGenerateThesis:
         bad = {**_VALID_THESIS, "kill_conditions": ["only one condition", "only two"]}
         response = _reply(_json_block(bad))
 
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=response):
+        with patch("tmmf.logic.researcher.llm.complete", return_value=response):
             with pytest.raises(ValidationError):
                 generate_thesis("DIXON", "synthesis text")
 
@@ -379,14 +254,14 @@ class TestGenerateThesis:
         bad = {k: v for k, v in _VALID_THESIS.items() if k != "falsifiable"}
         response = _reply(_json_block(bad))
 
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=response):
+        with patch("tmmf.logic.researcher.llm.complete", return_value=response):
             with pytest.raises(ValidationError):
                 generate_thesis("DIXON", "synthesis text")
 
     def test_generate_thesis_raises_on_missing_json_block(self):
         response = _reply("no json here")
 
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=response):
+        with patch("tmmf.logic.researcher.llm.complete", return_value=response):
             with pytest.raises(ValueError, match="no JSON found"):
                 generate_thesis("DIXON", "synthesis text")
 
@@ -423,28 +298,6 @@ class TestFixturesLoadable:
         assert thin, "SPARSE fixture should have thin nse or tijori data"
 
 
-class TestSynthesiseWithFixture:
-    """synthesise() produces valid output when fed real evidence fixture data."""
-
-    def test_synthesise_valid_score_from_bls_fixture(self):
-        evidence = json.loads((_FIXTURE_DIR / "BLS_evidence.json").read_text())
-        response = _reply(_json_block(_VALID_SCORE))
-
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=response):
-            _, score = synthesise("BLS", "BLS International", evidence)
-
-        assert isinstance(score, MungerScore)
-        assert 1 <= score.overall <= 10
-
-    def test_synthesise_sparse_evidence_does_not_crash(self):
-        evidence = json.loads((_FIXTURE_DIR / "SPARSE_evidence.json").read_text())
-        response = _reply(_json_block(_VALID_SCORE))
-
-        with patch("tmmf.nodes.researcher.llm.complete", return_value=response):
-            _, score = synthesise("SPARSE", "Sparse Co", evidence)
-
-        assert score is not None
-        assert 1 <= score.overall <= 10
 
     def test_synthesis_fixture_score_parses_correctly(self):
         """The saved BLS synthesis JSON can be round-tripped through MungerScore."""
@@ -523,7 +376,7 @@ class TestAnnualReportReader:
 
     def test_fetch_annual_report_local_no_dir(self, tmp_path, monkeypatch):
         """No annual-reports/TICKER/ dir → returns non-empty not-available message."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_AR_CACHE_DIR", tmp_path)
         result = fetch_annual_report_local("NOFILE")
         assert "No cached annual report" in result
@@ -531,7 +384,7 @@ class TestAnnualReportReader:
 
     def test_fetch_annual_report_local_empty_dir(self, tmp_path, monkeypatch):
         """Dir exists but no FY*.md files → returns not-available message."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_AR_CACHE_DIR", tmp_path)
         (tmp_path / "NOFILE").mkdir()
         result = fetch_annual_report_local("NOFILE")
@@ -540,7 +393,7 @@ class TestAnnualReportReader:
 
     def test_fetch_annual_report_local_reads_latest_file(self, tmp_path, monkeypatch):
         """Multiple FY*.md files → reads the latest (highest filename sort)."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_AR_CACHE_DIR", tmp_path)
         ticker_dir = tmp_path / "DIXON"
         ticker_dir.mkdir()
@@ -553,7 +406,7 @@ class TestAnnualReportReader:
 
     def test_fetch_annual_report_local_returns_extracted_sections(self, tmp_path, monkeypatch):
         """File found → result contains ticker label and extracted section content."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_AR_CACHE_DIR", tmp_path)
         ticker_dir = tmp_path / "BLS"
         ticker_dir.mkdir()
@@ -567,7 +420,7 @@ class TestAnnualReportReader:
 
     def test_fetch_annual_report_local_not_found_is_not_thin(self, tmp_path, monkeypatch):
         """Not-found message passes _is_thin() check: ≥200 chars, no FETCH_FAILED prefix."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_AR_CACHE_DIR", tmp_path)
         result = fetch_annual_report_local("PHANTOM")
         assert not result.startswith("FETCH_FAILED")
@@ -633,7 +486,7 @@ class TestConcallReader:
 
     def test_fetch_concall_local_no_dir(self, tmp_path, monkeypatch):
         """No concalls/TICKER/ dir → returns ≥200-char not-available message."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_CONCALL_CACHE_DIR", tmp_path)
         result = fetch_concall_local("NOFILE")
         assert "No cached concall transcript" in result
@@ -641,7 +494,7 @@ class TestConcallReader:
 
     def test_fetch_concall_local_empty_dir(self, tmp_path, monkeypatch):
         """Dir exists but no *.md files → not-available message."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_CONCALL_CACHE_DIR", tmp_path)
         (tmp_path / "NOFILE").mkdir()
         result = fetch_concall_local("NOFILE")
@@ -650,7 +503,7 @@ class TestConcallReader:
 
     def test_fetch_concall_local_reads_latest_by_date(self, tmp_path, monkeypatch):
         """Multiple *.md files → reads the latest by parsed Mon-YYYY date."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_CONCALL_CACHE_DIR", tmp_path)
         ticker_dir = tmp_path / "BSE"
         ticker_dir.mkdir()
@@ -666,7 +519,7 @@ class TestConcallReader:
 
     def test_fetch_concall_local_returns_extracted_sections(self, tmp_path, monkeypatch):
         """File found → result contains ticker label and Q&A content."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_CONCALL_CACHE_DIR", tmp_path)
         ticker_dir = tmp_path / "BLS"
         ticker_dir.mkdir()
@@ -681,7 +534,7 @@ class TestConcallReader:
 
     def test_fetch_concall_local_not_found_is_not_thin(self, tmp_path, monkeypatch):
         """Not-found message is ≥200 chars and does not start with FETCH_FAILED."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_CONCALL_CACHE_DIR", tmp_path)
         result = fetch_concall_local("PHANTOM")
         assert not result.startswith("FETCH_FAILED")
@@ -696,7 +549,7 @@ class TestSummaryFilePreference:
 
     def test_fetch_annual_report_local_prefers_summary_over_raw(self, tmp_path, monkeypatch):
         """FY*-summary.md is returned instead of running regex extraction on FY*.md."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_AR_CACHE_DIR", tmp_path)
         ticker_dir = tmp_path / "BSE"
         ticker_dir.mkdir()
@@ -714,7 +567,7 @@ class TestSummaryFilePreference:
 
     def test_fetch_annual_report_local_prefers_drhp_summary(self, tmp_path, monkeypatch):
         """DRHP-summary.md is returned when no FY* files exist."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_AR_CACHE_DIR", tmp_path)
         ticker_dir = tmp_path / "TFS"
         ticker_dir.mkdir()
@@ -731,7 +584,7 @@ class TestSummaryFilePreference:
         self, tmp_path, monkeypatch
     ):
         """When only FY*.md exists (no summary), regex extraction is used."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_AR_CACHE_DIR", tmp_path)
         ticker_dir = tmp_path / "BSE"
         ticker_dir.mkdir()
@@ -744,7 +597,7 @@ class TestSummaryFilePreference:
 
     def test_fetch_concall_local_prefers_summary(self, tmp_path, monkeypatch):
         """*-summary.md is returned instead of running regex on raw *.md."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_CONCALL_CACHE_DIR", tmp_path)
         ticker_dir = tmp_path / "BSE"
         ticker_dir.mkdir()
@@ -761,7 +614,7 @@ class TestSummaryFilePreference:
 
     def test_fetch_concall_local_falls_back_to_raw_when_no_summary(self, tmp_path, monkeypatch):
         """When only raw *.md exists, regex extraction is used."""
-        import tmmf.nodes.researcher as mod
+        import tmmf.logic.researcher as mod
         monkeypatch.setattr(mod, "_CONCALL_CACHE_DIR", tmp_path)
         ticker_dir = tmp_path / "BSE"
         ticker_dir.mkdir()

@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, model_validator
 
-from tmmf.core import llm
+from tmmf import llm
 from tmmf.tools import web_search
 
 # Fixed battery — the three families that catch traps (mirrors why-is-it-cheap Step 1).

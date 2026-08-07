@@ -138,3 +138,55 @@ def print_run_summary() -> None:
     grid.add_row("Total cost:", f"[yellow]₹{_total_cost:.2f}[/yellow]")
     grid.add_row("Cache savings:", f"[green]₹{_total_cache_savings:.2f}[/green]")
     console.print(Panel(grid, title="[bold cyan]Run Summary[/bold cyan]", border_style="cyan"))
+
+
+# ---------------------------------------------------------------------------
+# Shared graph-stream + HITL prompt for the run_*.py scripts
+# ---------------------------------------------------------------------------
+
+def stream(graph, initial_state, config: dict, stop_before: str | None = None):
+    """Stream a graph, printing ✓ + elapsed per node. Returns the final state.
+
+    ``stop_before``: break out once the graph is parked before that node — the
+    HITL pause. ``initial_state=None`` resumes an interrupted graph.
+    """
+    with console.status("[cyan]Running...[/cyan]", spinner="dots") as status:
+        t0 = time.monotonic()
+        for event in graph.stream(initial_state, config=config, stream_mode="updates"):
+            node_name = next(iter(event))
+            console.print(
+                f"  [green]✓[/green] {node_name:<25} [dim]{time.monotonic() - t0:.1f}s[/dim]"
+            )
+            status.update("[cyan]Running...[/cyan]")
+            t0 = time.monotonic()
+            if stop_before:
+                state = graph.get_state(config)
+                if state.next and stop_before in state.next:
+                    return state
+    return graph.get_state(config)
+
+
+def approve(graph, config: dict, title: str, rows: list[tuple[str, str]], question: str) -> bool:
+    """Show the review panel, ask, and write on approval. True if approved."""
+    from rich.panel import Panel
+    from rich.prompt import Prompt
+
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="dim")
+    grid.add_column()
+    for label, value in rows:
+        grid.add_row(label, value)
+    console.print(Panel(grid, title=f"[bold cyan]{title}[/bold cyan]", border_style="yellow"))
+
+    pause_timer()
+    answer = Prompt.ask(f"\n{question}", choices=["approve", "reject"])
+    resume_timer()
+    if answer != "approve":
+        return False
+    console.print()
+    stream(graph, None, config)
+    return True
+
+
+def score_colour(score: int) -> str:
+    return "green" if score >= 7 else "yellow" if score >= 5 else "red"

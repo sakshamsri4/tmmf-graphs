@@ -2,7 +2,7 @@
 
 import pytest
 import tmmf.tools.bselib_client as _bselib_client_mod
-from tmmf.core import trace as _trace
+from tmmf import trace as _trace
 
 
 @pytest.fixture(autouse=True)

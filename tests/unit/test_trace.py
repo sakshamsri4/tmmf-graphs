@@ -1,10 +1,10 @@
-"""Tests for the local JSONL run tracer (tmmf.core.trace)."""
+"""Tests for the local JSONL run tracer (tmmf.trace)."""
 
 import json
 
 import pytest
 
-from tmmf.core import trace
+from tmmf import trace
 
 
 @pytest.fixture(autouse=True)

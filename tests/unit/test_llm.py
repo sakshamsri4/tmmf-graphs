@@ -1,10 +1,10 @@
-"""Unit tests for the provider-agnostic LLM seam (tmmf.core.llm)."""
+"""Unit tests for the provider-agnostic LLM seam (tmmf.llm)."""
 
 from typing import Any, cast
 
 import pytest
 
-from tmmf.core import llm
+from tmmf import llm
 
 
 class TestExtractJson:
