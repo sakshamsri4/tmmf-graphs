@@ -29,3 +29,7 @@ vault/.cache/
 # Both are kept locally and must never be committed here.
 GOAL.md
 CLAUDE.md
+
+# Source books for skill extraction — copyrighted, and this repo is PUBLIC.
+# Kept locally; the extracted skill lives in ~/.claude/skills/, not here.
+books/
